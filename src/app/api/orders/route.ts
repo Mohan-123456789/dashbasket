@@ -52,9 +52,10 @@ export async function POST(request: Request) {
       customerName: name,
       phone,
       address,
+      paymentMethod: "cash_on_delivery",
       items: [...quantities].map(([productId, quantity]) => ({ productId, quantity })),
     });
-    return NextResponse.json({ order: { code: orderCode, ...totals, status: "received" } }, { status: 201 });
+    return NextResponse.json({ order: { code: orderCode, ...totals, status: "received", paymentMethod: "cash_on_delivery" } }, { status: 201 });
   } catch (error) {
     if (error instanceof Error && error.message === "PRODUCT_NOT_FOUND") return NextResponse.json({ error: "An item in your basket is no longer available. Refresh and try again." }, { status: 409 });
     if (error instanceof Error && error.message.startsWith("OUT_OF_STOCK:")) return NextResponse.json({ error: `${error.message.slice(13)} has only limited stock. Please update your basket.` }, { status: 409 });

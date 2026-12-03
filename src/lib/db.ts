@@ -108,7 +108,8 @@ function initializeDatabase() {
     CREATE TABLE IF NOT EXISTS orders (
       id INTEGER PRIMARY KEY AUTOINCREMENT, order_code TEXT NOT NULL UNIQUE, customer_name TEXT NOT NULL,
       phone TEXT NOT NULL, address TEXT NOT NULL, subtotal INTEGER NOT NULL, delivery_fee INTEGER NOT NULL,
-      total INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'received', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      total INTEGER NOT NULL, payment_method TEXT NOT NULL DEFAULT 'cash_on_delivery',
+      status TEXT NOT NULL DEFAULT 'received', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE TABLE IF NOT EXISTS order_items (
       id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
@@ -118,6 +119,11 @@ function initializeDatabase() {
     CREATE INDEX IF NOT EXISTS idx_products_category ON products(category, active);
     CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders(phone, created_at);
   `);
+  try {
+    db.exec("ALTER TABLE orders ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'cash_on_delivery'");
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.toLowerCase().includes("duplicate column")) throw error;
+  }
 
   const existing = db.prepare("SELECT id FROM products WHERE name = ? LIMIT 1");
   const insert = db.prepare(`INSERT INTO products (name, category, unit, price, mrp, emoji, color, badge, rating, stock)
@@ -154,6 +160,7 @@ async function initializePostgres(pool: Pool) {
       order_code TEXT NOT NULL UNIQUE, customer_name TEXT NOT NULL,
       phone TEXT NOT NULL, address TEXT NOT NULL, subtotal INTEGER NOT NULL,
       delivery_fee INTEGER NOT NULL, total INTEGER NOT NULL,
+      payment_method TEXT NOT NULL DEFAULT 'cash_on_delivery',
       status TEXT NOT NULL DEFAULT 'received', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE TABLE IF NOT EXISTS order_items (
@@ -165,6 +172,7 @@ async function initializePostgres(pool: Pool) {
     );
     CREATE INDEX IF NOT EXISTS idx_products_category ON products(category, active);
     CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders(phone, created_at);
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'cash_on_delivery';
   `);
 
   const values: Array<string | number> = [];
@@ -211,7 +219,7 @@ export async function getProducts(filters: { category?: string; query?: string }
 }
 
 export type OrderLineInput = { productId: number; quantity: number };
-export type CreateOrderInput = { orderCode: string; customerName: string; phone: string; address: string; items: OrderLineInput[] };
+export type CreateOrderInput = { orderCode: string; customerName: string; phone: string; address: string; paymentMethod: "cash_on_delivery"; items: OrderLineInput[] };
 export type CreatedOrder = { subtotal: number; deliveryFee: number; total: number };
 
 function getSqliteProduct(id: number) {
@@ -242,9 +250,9 @@ export async function createOrder(input: CreateOrderInput): Promise<CreatedOrder
       });
       const totals = calculateTotals(lines);
       const order = await client.query<{ id: number }>(`INSERT INTO orders
-        (order_code, customer_name, phone, address, subtotal, delivery_fee, total)
-        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-      [input.orderCode, input.customerName, input.phone, input.address, totals.subtotal, totals.deliveryFee, totals.total]);
+        (order_code, customer_name, phone, address, subtotal, delivery_fee, total, payment_method)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [input.orderCode, input.customerName, input.phone, input.address, totals.subtotal, totals.deliveryFee, totals.total, input.paymentMethod]);
       for (const line of lines) {
         await client.query(`INSERT INTO order_items (order_id, product_id, product_name, unit, unit_price, quantity, line_total)
           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -272,9 +280,9 @@ export async function createOrder(input: CreateOrderInput): Promise<CreatedOrder
   const totals = calculateTotals(lines);
   db.exec("BEGIN IMMEDIATE");
   try {
-    const order = db.prepare(`INSERT INTO orders (order_code, customer_name, phone, address, subtotal, delivery_fee, total)
-      VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .run(input.orderCode, input.customerName, input.phone, input.address, totals.subtotal, totals.deliveryFee, totals.total);
+    const order = db.prepare(`INSERT INTO orders (order_code, customer_name, phone, address, subtotal, delivery_fee, total, payment_method)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(input.orderCode, input.customerName, input.phone, input.address, totals.subtotal, totals.deliveryFee, totals.total, input.paymentMethod);
     const orderId = Number(order.lastInsertRowid);
     const insertItem = db.prepare(`INSERT INTO order_items (order_id, product_id, product_name, unit, unit_price, quantity, line_total)
       VALUES (?, ?, ?, ?, ?, ?, ?)`);
@@ -290,4 +298,116 @@ export async function createOrder(input: CreateOrderInput): Promise<CreatedOrder
     db.exec("ROLLBACK");
     throw error;
   }
+}
+
+export const orderStatuses = ["received", "confirmed", "packing", "out_for_delivery", "delivered", "cancelled"] as const;
+export type OrderStatus = typeof orderStatuses[number];
+export type AdminOrder = {
+  id: number;
+  code: string;
+  customerName: string;
+  phone: string;
+  address: string;
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  paymentMethod: string;
+  status: OrderStatus;
+  createdAt: string;
+  items: Array<{ name: string; unit: string; quantity: number; unitPrice: number; lineTotal: number }>;
+};
+
+function nextStatuses(status: OrderStatus): OrderStatus[] {
+  if (status === "received") return ["confirmed", "cancelled"];
+  if (status === "confirmed") return ["packing", "cancelled"];
+  if (status === "packing") return ["out_for_delivery", "cancelled"];
+  if (status === "out_for_delivery") return ["delivered"];
+  return [];
+}
+
+export async function getAdminOrders(): Promise<AdminOrder[]> {
+  if (process.env.DATABASE_URL) {
+    const pool = await getPostgresPool();
+    const orders = await pool.query<Omit<AdminOrder, "items" | "code" | "customerName" | "deliveryFee" | "paymentMethod" | "createdAt"> & {
+      order_code: string; customer_name: string; delivery_fee: number; payment_method: string; created_at: Date | string;
+    }>(`SELECT id, order_code, customer_name, phone, address, subtotal, delivery_fee, total, payment_method, status, created_at
+      FROM orders ORDER BY created_at DESC LIMIT 100`);
+    const itemRows = await pool.query<{ order_id: number; product_name: string; unit: string; quantity: number; unit_price: number; line_total: number }>(
+      `SELECT oi.order_id, oi.product_name, oi.unit, oi.quantity, oi.unit_price, oi.line_total
+       FROM order_items oi JOIN orders o ON o.id = oi.order_id ORDER BY o.created_at DESC, oi.id`);
+    const itemsByOrder = new Map<number, AdminOrder["items"]>();
+    for (const item of itemRows.rows) {
+      const items = itemsByOrder.get(item.order_id) || [];
+      items.push({ name: item.product_name, unit: item.unit, quantity: item.quantity, unitPrice: item.unit_price, lineTotal: item.line_total });
+      itemsByOrder.set(item.order_id, items);
+    }
+    return orders.rows.map((order) => ({
+      id: order.id, code: order.order_code, customerName: order.customer_name, phone: order.phone,
+      address: order.address, subtotal: order.subtotal, deliveryFee: order.delivery_fee,
+      total: order.total, paymentMethod: order.payment_method, status: order.status,
+      createdAt: new Date(order.created_at).toISOString(), items: itemsByOrder.get(order.id) || [],
+    }));
+  }
+
+  const db = getSqliteDatabase();
+  const orders = db.prepare(`SELECT id, order_code, customer_name, phone, address, subtotal, delivery_fee, total, payment_method, status, created_at
+    FROM orders ORDER BY created_at DESC, id DESC LIMIT 100`).all() as Array<{
+      id: number; order_code: string; customer_name: string; phone: string; address: string; subtotal: number;
+      delivery_fee: number; total: number; payment_method: string; status: OrderStatus; created_at: string;
+    }>;
+  const getItems = db.prepare("SELECT product_name, unit, quantity, unit_price, line_total FROM order_items WHERE order_id = ? ORDER BY id");
+  return orders.map((order) => ({
+    id: order.id, code: order.order_code, customerName: order.customer_name, phone: order.phone,
+    address: order.address, subtotal: order.subtotal, deliveryFee: order.delivery_fee,
+    total: order.total, paymentMethod: order.payment_method, status: order.status,
+    createdAt: order.created_at, items: (getItems.all(order.id) as Array<{ product_name: string; unit: string; quantity: number; unit_price: number; line_total: number }>).map((item) => ({
+      name: item.product_name, unit: item.unit, quantity: item.quantity, unitPrice: item.unit_price, lineTotal: item.line_total,
+    })),
+  }));
+}
+
+export async function updateOrderStatus(code: string, status: OrderStatus): Promise<AdminOrder> {
+  if (process.env.DATABASE_URL) {
+    const pool = await getPostgresPool();
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const orderResult = await client.query<{ id: number; status: OrderStatus }>("SELECT id, status FROM orders WHERE order_code = $1 FOR UPDATE", [code]);
+      const order = orderResult.rows[0];
+      if (!order) throw new Error("ORDER_NOT_FOUND");
+      if (order.status !== status && !nextStatuses(order.status).includes(status)) throw new Error("INVALID_STATUS_TRANSITION");
+      if (status === "cancelled" && order.status !== "cancelled") {
+        await client.query(`UPDATE products p SET stock = p.stock + oi.quantity
+          FROM order_items oi WHERE oi.order_id = $1 AND p.id = oi.product_id`, [order.id]);
+      }
+      await client.query("UPDATE orders SET status = $1 WHERE id = $2", [status, order.id]);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  } else {
+    const db = getSqliteDatabase();
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const order = db.prepare("SELECT id, status FROM orders WHERE order_code = ?").get(code) as { id: number; status: OrderStatus } | undefined;
+      if (!order) throw new Error("ORDER_NOT_FOUND");
+      if (order.status !== status && !nextStatuses(order.status).includes(status)) throw new Error("INVALID_STATUS_TRANSITION");
+      if (status === "cancelled" && order.status !== "cancelled") {
+        const items = db.prepare("SELECT product_id, quantity FROM order_items WHERE order_id = ?").all(order.id) as Array<{ product_id: number; quantity: number }>;
+        const restore = db.prepare("UPDATE products SET stock = stock + ? WHERE id = ?");
+        for (const item of items) restore.run(item.quantity, item.product_id);
+      }
+      db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(status, order.id);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  const updated = (await getAdminOrders()).find((order) => order.code === code);
+  if (!updated) throw new Error("ORDER_NOT_FOUND");
+  return updated;
 }
