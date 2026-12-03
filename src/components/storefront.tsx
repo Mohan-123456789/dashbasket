@@ -15,7 +15,7 @@ const categoryTiles = [
   { name: "Bakery & Biscuits", value: "Dairy", image: "/images/bread.jpg" },
   { name: "Tea, Coffee & Milk Drinks", value: "Drinks", image: "/images/coffee-category.jpg" },
   { name: "Atta, Rice & Dal", value: "Snacks", image: "/images/grains-category.jpg" },
-  { name: "Masala, Oil & More", value: "Snacks", image: "/images/spices-category.jpg" },
+  { name: "Masala, Oil & More", value: "Masala, Oil & More", image: "/images/spices-category.jpg" },
   { name: "Sauces & Spreads", value: "Snacks", image: "/images/peanut-butter.jpg" },
   { name: "Chicken, Meat & Fish", value: "All", image: "/images/fish-category.jpg" },
   { name: "Organic & Healthy Living", value: "Fresh produce", image: "/images/vegetables-market.jpg" },
@@ -31,6 +31,7 @@ const railGroups = [
   { title: "Fruits", filter: "Fruits", values: ["Fruits"], emoji: "🍎" },
   { title: "Dairy, Bread & Eggs", filter: "Dairy", values: ["Dairy"], emoji: "🥛" },
   { title: "Snacks & Munchies", filter: "Snacks", values: ["Snacks"], emoji: "🍿" },
+  { title: "Masala, Oil & More", filter: "Masala, Oil & More", values: ["Masala, Oil & More"], emoji: "🧂" },
   { title: "Cold Drinks & Juices", filter: "Drinks", values: ["Drinks"], emoji: "🧃" },
   { title: "Cleaning Essentials", filter: "Household", values: ["Household"], emoji: "🧹" },
   { title: "Pooja & Festive", filter: "Pooja", values: ["Pooja"], emoji: "🪔" },
@@ -121,6 +122,7 @@ function productPhoto(product: Product) {
   if (product.category === "Fruits") return "/images/fresh-produce.jpg";
   if (product.category === "Dairy") return "/images/milk.jpg";
   if (product.category === "Electronics") return "/images/earbuds.jpg";
+  if (product.category === "Masala, Oil & More") return "/images/spices-category.jpg";
   if (product.category === "Personal care") return "/images/skincare.jpg";
   return "/images/fresh-produce.jpg";
 }
