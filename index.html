@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1769e0">
+  <title>DailyDash — Groceries at your doorstep</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="announcement">Fresh groceries, fast delivery <span>•</span> Free delivery on orders over ₹199</div>
+  <header class="site-header">
+    <a class="brand" href="#home" aria-label="DailyDash home">daily<span>dash</span><small>Groceries in a dash.</small></a>
+    <form class="search" id="search-form" role="search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input id="search-input" type="search" placeholder="Search for atta, milk, fruits and more" aria-label="Search groceries">
+      <button type="submit">Search</button>
+    </form>
+    <div class="header-actions">
+      <button class="login-btn" type="button">Log in <span>↗</span></button>
+      <button class="cart-btn" id="cart-button" type="button" aria-label="Shopping cart">Bag <span class="bag-icon">▱</span><b id="cart-count">0</b></button>
+    </div>
+  </header>
+
+    <nav class="category-nav" aria-label="Shop by category">
+    <a class="category-link active" href="#products" data-category="All"><span>✦</span> All items</a>
+    <a class="category-link" href="#products" data-category="Vegetables"><span>🥦</span> Vegetables</a>
+    <a class="category-link" href="#products" data-category="Fruits"><span>🍎</span> Fruits</a>
+    <a class="category-link" href="#products" data-category="Dairy"><span>🥛</span> Dairy & breakfast</a>
+    <a class="category-link" href="#products" data-category="Snacks"><span>🍿</span> Snacks</a>
+    <a class="category-link" href="#products" data-category="Drinks"><span>🧃</span> Drinks</a>
+    <a class="category-link" href="#products" data-category="Household"><span>🧹</span> Household</a>
+    <a class="category-link" href="#products" data-category="Personal care"><span>🧴</span> Personal care</a>
+    <a class="category-link" href="#products" data-category="Electronics"><span>🎧</span> Electronics</a>
+  </nav>
+
+  <main id="home">
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span></span> YOUR DAILY GROCERY RUN, SORTED</div>
+        <h1>Good food.<br><em>Fast door.</em></h1>
+        <p>Fresh fruits, pantry favourites and everyday essentials, delivered in minutes.</p>
+        <a class="primary-cta" href="#products">Start your basket <span>→</span></a>
+        <div class="hero-note"><span>⚡</span> Fast delivery <i></i> Freshness guaranteed</div>
+      </div>
+      <div class="hero-art grocery-art" aria-label="Fresh groceries including fruits and vegetables">
+        <div class="sun-disc"></div><div class="art-label label-one">FRESH PICKS<br>EVERY DAY</div>
+        <div class="art-card art-headphones"><span>🥑</span><small>fresh & lovely</small></div>
+        <div class="art-card art-sneaker"><span>🍊</span></div>
+        <div class="art-card art-plant"><span>🥬</span></div>
+        <div class="art-sticker">FRESH<br>TO YOUR<br>DOOR <span>↘</span></div>
+        <div class="art-spark spark-one">✳</div><div class="art-spark spark-two">✦</div>
+        <div class="art-caption">Picked fresh, delivered fast.</div>
+      </div>
+      <div class="hero-index">01 <span>/</span> 03</div>
+    </section>
+
+    <section class="benefits" aria-label="Shopping benefits">
+      <div><span class="benefit-icon">⚡</span><p><b>Quick delivery</b><small>Your basket, at your door in minutes.</small></p></div>
+      <div><span class="benefit-icon">✿</span><p><b>Fresh every day</b><small>Picked with care, packed fresh.</small></p></div>
+      <div><span class="benefit-icon">₹</span><p><b>Everyday prices</b><small>Good value on all your essentials.</small></p></div>
+      <div class="benefit-promise">Your neighbourhood shop, just a tap away <span>⚡</span></div>
+    </section>
+
+    <section class="shop-section" id="products">
+      <div class="section-heading"><div><div class="eyebrow">FRESH PICKS & EVERYDAY ESSENTIALS</div><h2>Popular in your basket<span>.</span></h2></div><button class="view-all" id="view-all" type="button">View all <span>→</span></button></div>
+      <div class="product-grid" id="product-grid" aria-live="polite"></div>
+    </section>
+
+    <section class="newsletter">
+      <div><span class="eyebrow">A LITTLE SOMETHING FRESH</span><h2>Get a tasty deal in your inbox.</h2><p>Sign up for fresh offers, new arrivals and ₹100 off your first basket.</p></div>
+      <form id="newsletter-form"><label class="sr-only" for="email-input">Email address</label><input id="email-input" type="email" placeholder="Your email address" required><button type="submit">Sign me up <span>→</span></button></form>
+    </section>
+  </main>
+
+  <footer><a class="brand footer-brand" href="#home">daily<span>dash</span></a><p>Your neighbourhood grocery shop, online.</p><span>© 2026 DailyDash. Fresh for every day.</span></footer>
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+  <aside class="cart-drawer" id="cart-drawer" aria-labelledby="cart-title" aria-hidden="true">
+    <div class="drawer-heading"><div><span class="eyebrow">YOUR DAILYDASH ORDER</span><h2 id="cart-title">Your basket</h2></div><button type="button" id="close-cart" class="close-cart" aria-label="Close basket">×</button></div>
+    <div class="delivery-note">⚡ <span>Quick delivery</span><small>Fresh picks, delivered to your door</small></div>
+    <div class="cart-items" id="cart-items"></div>
+    <div class="cart-empty" id="cart-empty"><span>🧺</span><b>Your basket is looking fresh and empty</b><small>Add a few things you love to get started.</small><button type="button" id="shop-now">Start shopping</button></div>
+    <form class="checkout-form" id="checkout-form">
+      <h3>Delivery details</h3>
+      <label>Your name<input name="customerName" autocomplete="name" placeholder="Full name" required></label>
+      <label>Mobile number<input name="phone" type="tel" autocomplete="tel" inputmode="tel" pattern="[0-9+() -]{8,16}" placeholder="10-digit phone number" required></label>
+      <label>Delivery address<textarea name="address" autocomplete="street-address" placeholder="House / flat, street, area and landmark" required></textarea></label>
+      <div class="bill-total"><span>Basket total</span><strong id="cart-total">₹0</strong></div>
+      <button class="place-order" type="submit">Place delivery order <span>→</span></button>
+      <small class="demo-note">Demo checkout: no payment is collected.</small>
+    </form>
+  </aside>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="script.js"></script>
+</body>
+</html>

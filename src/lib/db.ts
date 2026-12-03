@@ -1,0 +1,148 @@
+import "server-only";
+import { mkdirSync } from "node:fs";
+import { dirname, isAbsolute, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+export type Product = {
+  id: number;
+  name: string;
+  category: string;
+  unit: string;
+  price: number;
+  mrp: number;
+  emoji: string;
+  color: string;
+  badge: string;
+  rating: number;
+  stock: number;
+};
+
+type ProductSeed = Omit<Product, "id">;
+const productSeeds: ProductSeed[] = [
+  { name: "Red tomatoes", category: "Vegetables", unit: "500 g", price: 28, mrp: 35, emoji: "🍅", color: "#fff0e9", badge: "Farm fresh", rating: 4.8, stock: 50 },
+  { name: "Potatoes", category: "Vegetables", unit: "1 kg", price: 35, mrp: 42, emoji: "🥔", color: "#f7efdf", badge: "Everyday low price", rating: 4.7, stock: 50 },
+  { name: "Red onions", category: "Vegetables", unit: "1 kg", price: 39, mrp: 49, emoji: "🧅", color: "#f5e9ef", badge: "Kitchen staple", rating: 4.7, stock: 50 },
+  { name: "Fresh spinach", category: "Vegetables", unit: "1 bunch", price: 25, mrp: 30, emoji: "🥬", color: "#e9f5e8", badge: "Picked today", rating: 4.8, stock: 30 },
+  { name: "Carrots", category: "Vegetables", unit: "500 g", price: 32, mrp: 40, emoji: "🥕", color: "#fff1e4", badge: "Farm fresh", rating: 4.7, stock: 40 },
+  { name: "Cucumber", category: "Vegetables", unit: "500 g", price: 30, mrp: 39, emoji: "🥒", color: "#e9f5e8", badge: "Picked today", rating: 4.6, stock: 40 },
+  { name: "Green capsicum", category: "Vegetables", unit: "500 g", price: 45, mrp: 55, emoji: "🫑", color: "#e9f5e8", badge: "Farm fresh", rating: 4.6, stock: 30 },
+  { name: "Cauliflower", category: "Vegetables", unit: "1 pc", price: 39, mrp: 49, emoji: "🥦", color: "#f0f5e9", badge: "Picked today", rating: 4.5, stock: 25 },
+  { name: "Broccoli", category: "Vegetables", unit: "1 pc", price: 69, mrp: 85, emoji: "🥦", color: "#e9f5e8", badge: "Fresh pick", rating: 4.7, stock: 25 },
+  { name: "Green peas", category: "Vegetables", unit: "500 g", price: 55, mrp: 69, emoji: "🫛", color: "#eff5e2", badge: "Sweet & fresh", rating: 4.6, stock: 30 },
+  { name: "Garlic", category: "Vegetables", unit: "200 g", price: 34, mrp: 42, emoji: "🧄", color: "#f7f3eb", badge: "Kitchen staple", rating: 4.7, stock: 30 },
+  { name: "Ginger", category: "Vegetables", unit: "200 g", price: 28, mrp: 35, emoji: "🫚", color: "#f6eee4", badge: "Fresh pick", rating: 4.7, stock: 25 },
+  { name: "Green chillies", category: "Vegetables", unit: "100 g", price: 15, mrp: 20, emoji: "🌶️", color: "#eff5e2", badge: "A little heat", rating: 4.5, stock: 30 },
+  { name: "Lemons", category: "Vegetables", unit: "4 pcs", price: 25, mrp: 32, emoji: "🍋", color: "#fff8d7", badge: "Fresh pick", rating: 4.6, stock: 35 },
+  { name: "Brinjal", category: "Vegetables", unit: "500 g", price: 35, mrp: 45, emoji: "🍆", color: "#f2eafa", badge: "Picked today", rating: 4.5, stock: 25 },
+  { name: "Lady finger", category: "Vegetables", unit: "500 g", price: 39, mrp: 49, emoji: "🥬", color: "#e9f5e8", badge: "Farm fresh", rating: 4.6, stock: 25 },
+  { name: "Pumpkin", category: "Vegetables", unit: "500 g", price: 29, mrp: 36, emoji: "🎃", color: "#fff1e4", badge: "Fresh pick", rating: 4.5, stock: 25 },
+  { name: "Green beans", category: "Vegetables", unit: "500 g", price: 45, mrp: 55, emoji: "🫛", color: "#e9f5e8", badge: "Picked today", rating: 4.6, stock: 25 },
+  { name: "Sweet corn", category: "Vegetables", unit: "2 pcs", price: 35, mrp: 44, emoji: "🌽", color: "#fff8d7", badge: "Farm fresh", rating: 4.7, stock: 25 },
+  { name: "Coriander leaves", category: "Vegetables", unit: "1 bunch", price: 12, mrp: 15, emoji: "🌿", color: "#e9f5e8", badge: "Picked today", rating: 4.8, stock: 30 },
+  { name: "Bananas", category: "Fruits", unit: "6 pcs", price: 48, mrp: 60, emoji: "🍌", color: "#fff8d7", badge: "Fresh pick", rating: 4.8, stock: 40 },
+  { name: "Red apples", category: "Fruits", unit: "4 pcs", price: 129, mrp: 159, emoji: "🍎", color: "#fff0e9", badge: "Farm fresh", rating: 4.8, stock: 30 },
+  { name: "Alphonso mangoes", category: "Fruits", unit: "500 g", price: 149, mrp: 199, emoji: "🥭", color: "#fff1e4", badge: "Season special", rating: 4.7, stock: 20 },
+  { name: "Full cream milk", category: "Dairy", unit: "1 L", price: 68, mrp: 72, emoji: "🥛", color: "#eaf5fc", badge: "Daily essential", rating: 4.8, stock: 60 },
+  { name: "Toned milk", category: "Dairy", unit: "1 L", price: 58, mrp: 62, emoji: "🥛", color: "#eaf5fc", badge: "Daily essential", rating: 4.7, stock: 60 },
+  { name: "Farm eggs", category: "Dairy", unit: "6 pcs", price: 59, mrp: 72, emoji: "🥚", color: "#f7efdf", badge: "Farm fresh", rating: 4.9, stock: 40 },
+  { name: "Salted butter", category: "Dairy", unit: "100 g", price: 58, mrp: 62, emoji: "🧈", color: "#fff8d7", badge: "Daily essential", rating: 4.8, stock: 35 },
+  { name: "Sandwich bread", category: "Dairy", unit: "400 g", price: 65, mrp: 79, emoji: "🍞", color: "#f7efdf", badge: "Baked fresh", rating: 4.8, stock: 35 },
+  { name: "Salted potato chips", category: "Snacks", unit: "52 g", price: 20, mrp: 25, emoji: "🥔", color: "#fff1e4", badge: "Snack time", rating: 4.6, stock: 50 },
+  { name: "Orange juice", category: "Drinks", unit: "1 L", price: 99, mrp: 120, emoji: "🧃", color: "#fff1e4", badge: "Real fruit", rating: 4.5, stock: 30 },
+  { name: "Dish wash liquid", category: "Household", unit: "500 ml", price: 89, mrp: 110, emoji: "🧼", color: "#eaf5ed", badge: "Home essential", rating: 4.9, stock: 30 },
+  { name: "Aloe face wash", category: "Personal care", unit: "100 ml", price: 119, mrp: 149, emoji: "🧴", color: "#eef5e8", badge: "Daily care", rating: 4.7, stock: 25 },
+  { name: "Wireless earbuds", category: "Electronics", unit: "1 pc", price: 999, mrp: 1499, emoji: "🎧", color: "#f0f1f2", badge: "Quick tech", rating: 4.6, stock: 12 },
+  { name: "USB-C fast charger", category: "Electronics", unit: "1 pc", price: 499, mrp: 699, emoji: "🔌", color: "#f0f1f2", badge: "Everyday tech", rating: 4.7, stock: 15 },
+  { name: "Power bank 10,000 mAh", category: "Electronics", unit: "1 pc", price: 1299, mrp: 1699, emoji: "🔋", color: "#f0f1f2", badge: "Top pick", rating: 4.6, stock: 10 },
+  { name: "Bluetooth speaker", category: "Electronics", unit: "1 pc", price: 899, mrp: 1199, emoji: "🔊", color: "#f0f1f2", badge: "Good sound", rating: 4.5, stock: 10 },
+  { name: "LED desk lamp", category: "Electronics", unit: "1 pc", price: 699, mrp: 899, emoji: "💡", color: "#fff8d7", badge: "Home tech", rating: 4.7, stock: 10 },
+];
+
+// Broad demo catalog based on the requested quick-commerce aisles. Prices and
+// stock are illustrative and are not live store availability.
+const addedProducts: Array<[string, string, string, number, string]> = [
+  ["Sweet potato", "Vegetables", "500 g", 39, "🍠"], ["Beetroot", "Vegetables", "500 g", 32, "🫜"], ["Radish", "Vegetables", "500 g", 28, "🥕"], ["Turnip", "Vegetables", "500 g", 35, "🥕"],
+  ["French beans", "Vegetables", "500 g", 45, "🫛"], ["Cluster beans", "Vegetables", "250 g", 32, "🫛"], ["Broad beans", "Vegetables", "250 g", 38, "🫛"], ["Green cabbage", "Vegetables", "1 pc", 35, "🥬"],
+  ["Red capsicum", "Vegetables", "250 g", 55, "🫑"], ["Yellow capsicum", "Vegetables", "250 g", 59, "🫑"], ["Bottle gourd", "Vegetables", "1 pc", 39, "🥒"], ["Ridge gourd", "Vegetables", "500 g", 40, "🥒"],
+  ["Snake gourd", "Vegetables", "500 g", 39, "🥒"], ["Bitter gourd", "Vegetables", "500 g", 42, "🥒"], ["Ash gourd", "Vegetables", "500 g", 35, "🥒"], ["Ivy gourd (tindora)", "Vegetables", "250 g", 35, "🥒"],
+  ["Mint leaves", "Vegetables", "1 bunch", 15, "🌿"], ["Curry leaves", "Vegetables", "1 bunch", 12, "🌿"], ["Methi leaves", "Vegetables", "1 bunch", 20, "🌿"], ["Dill leaves", "Vegetables", "1 bunch", 20, "🌿"],
+  ["Amaranth leaves", "Vegetables", "1 bunch", 20, "🌿"], ["Spring onions", "Vegetables", "1 bunch", 25, "🧅"], ["Lettuce", "Vegetables", "1 pc", 49, "🥬"], ["Parsley", "Vegetables", "1 bunch", 35, "🌿"], ["Celery", "Vegetables", "1 bunch", 49, "🌿"], ["Basil", "Vegetables", "1 bunch", 35, "🌿"],
+  ["Raw banana", "Vegetables", "2 pcs", 25, "🍌"], ["Raw mango", "Vegetables", "500 g", 45, "🥭"], ["Raw papaya", "Vegetables", "1 pc", 39, "🥭"], ["Drumstick", "Vegetables", "250 g", 35, "🥒"], ["Coconut", "Vegetables", "1 pc", 38, "🥥"], ["Yam (suran)", "Vegetables", "500 g", 49, "🥔"], ["Colocasia (arbi)", "Vegetables", "500 g", 45, "🥔"], ["Fresh tamarind", "Vegetables", "200 g", 35, "🫘"],
+  ["Zucchini", "Vegetables", "500 g", 65, "🥒"], ["Cherry tomatoes", "Vegetables", "200 g", 59, "🍅"], ["Baby corn", "Vegetables", "200 g", 45, "🌽"], ["Button mushrooms", "Vegetables", "200 g", 59, "🍄"], ["Oyster mushrooms", "Vegetables", "200 g", 89, "🍄"], ["Asparagus", "Vegetables", "200 g", 129, "🥦"], ["Leeks", "Vegetables", "250 g", 69, "🧅"],
+  ["Cut mixed vegetables", "Vegetables", "250 g", 49, "🥗"], ["Peeled garlic", "Vegetables", "100 g", 35, "🧄"], ["Fresh sprouts", "Vegetables", "200 g", 35, "🌱"], ["Salad mix", "Vegetables", "200 g", 59, "🥗"], ["Soup vegetable mix", "Vegetables", "250 g", 55, "🥣"], ["Organic carrots", "Vegetables", "500 g", 59, "🥕"], ["Organic tomatoes", "Vegetables", "500 g", 55, "🍅"], ["Organic spinach", "Vegetables", "1 bunch", 39, "🥬"],
+  ["Oranges", "Fruits", "4 pcs", 69, "🍊"], ["Pomegranate", "Fruits", "2 pcs", 99, "🍎"], ["Green grapes", "Fruits", "500 g", 79, "🍇"], ["Black grapes", "Fruits", "500 g", 89, "🍇"], ["Papaya", "Fruits", "1 pc", 59, "🍈"], ["Watermelon", "Fruits", "1 pc", 99, "🍉"], ["Muskmelon", "Fruits", "1 pc", 69, "🍈"],
+  ["Robusta bananas", "Fruits", "6 pcs", 45, "🍌"], ["Yelakki bananas", "Fruits", "6 pcs", 59, "🍌"], ["Red bananas", "Fruits", "6 pcs", 69, "🍌"], ["Green apples", "Fruits", "4 pcs", 119, "🍏"], ["Mosambi (sweet lime)", "Fruits", "4 pcs", 65, "🍊"],
+  ["Pineapple", "Fruits", "1 pc", 79, "🍍"], ["Guava", "Fruits", "500 g", 59, "🍐"], ["Kiwi", "Fruits", "3 pcs", 99, "🥝"], ["Pear", "Fruits", "500 g", 89, "🍐"], ["Plum", "Fruits", "500 g", 99, "🍑"], ["Strawberries", "Fruits", "200 g", 119, "🍓"], ["Blueberries", "Fruits", "125 g", 199, "🫐"], ["Dragon fruit", "Fruits", "1 pc", 99, "🐉"], ["Avocado", "Fruits", "1 pc", 89, "🥑"], ["Custard apple", "Fruits", "500 g", 99, "🍈"], ["Dates", "Fruits", "250 g", 99, "🌴"], ["Cut fruit bowl", "Fruits", "200 g", 79, "🍉"], ["Seasonal fruit basket", "Fruits", "1 basket", 299, "🧺"], ["Dry fruit mix", "Fruits", "200 g", 199, "🥜"],
+  ["Floor cleaner", "Household", "1 L", 149, "🧴"], ["Toilet cleaner", "Household", "500 ml", 99, "🧴"], ["Bathroom cleaner", "Household", "500 ml", 119, "🧴"], ["Glass cleaner", "Household", "500 ml", 99, "🧴"], ["Drain cleaner", "Household", "500 ml", 129, "🧴"], ["Dishwash bar", "Household", "1 pc", 25, "🧼"], ["Dishwash gel", "Household", "500 ml", 99, "🧼"], ["Dishwasher tablets", "Household", "10 pcs", 199, "🧼"],
+  ["Detergent powder", "Household", "1 kg", 119, "🧺"], ["Liquid detergent", "Household", "1 L", 179, "🧺"], ["Detergent bars", "Household", "4 pcs", 45, "🧼"], ["Fabric softener", "Household", "1 L", 129, "🧴"], ["Stain remover", "Household", "500 ml", 149, "🧴"], ["Bleach", "Household", "500 ml", 69, "🧴"], ["Phenyl", "Household", "1 L", 99, "🧴"], ["Disinfectant spray", "Household", "500 ml", 149, "🧴"], ["Hand sanitizer", "Household", "250 ml", 99, "🧴"], ["Naphthalene balls", "Household", "100 g", 39, "⚪"],
+  ["Broom", "Household", "1 pc", 149, "🧹"], ["Floor mop", "Household", "1 pc", 249, "🧹"], ["Dustpan", "Household", "1 pc", 59, "🧹"], ["Scrub pads", "Household", "3 pcs", 39, "🧽"], ["Kitchen sponges", "Household", "2 pcs", 35, "🧽"], ["Cleaning brushes", "Household", "1 pc", 69, "🧹"], ["Cleaning wipes", "Household", "30 pcs", 99, "🧻"], ["Microfiber cloth", "Household", "1 pc", 79, "🧽"], ["Cleaning gloves", "Household", "1 pair", 69, "🧤"], ["Bucket", "Household", "1 pc", 199, "🪣"], ["Bathroom mug", "Household", "1 pc", 49, "🥤"],
+  ["Facial tissues", "Household", "100 pulls", 79, "🧻"], ["Toilet paper", "Household", "2 rolls", 99, "🧻"], ["Kitchen rolls", "Household", "2 rolls", 119, "🧻"], ["Paper napkins", "Household", "100 pcs", 49, "🧻"], ["Garbage bags", "Household", "30 pcs", 99, "🗑️"], ["Aluminium foil", "Household", "9 m", 99, "📦"], ["Cling wrap", "Household", "20 m", 89, "📦"], ["Butter paper", "Household", "10 m", 69, "📦"], ["Disposable cups", "Household", "25 pcs", 79, "🥤"], ["Disposable plates", "Household", "25 pcs", 99, "🍽️"], ["Disposable spoons", "Household", "25 pcs", 49, "🥄"], ["Zip pouches", "Household", "10 pcs", 69, "📦"],
+  ["Mosquito coils", "Household", "10 pcs", 59, "🦟"], ["Mosquito liquid refill", "Household", "1 refill", 99, "🦟"], ["Mosquito repellent spray", "Household", "150 ml", 149, "🦟"], ["Cockroach and ant control", "Household", "1 pc", 129, "🪳"], ["Room freshener", "Household", "250 ml", 149, "🌸"], ["Toilet freshener", "Household", "1 pc", 99, "🌸"], ["Car freshener", "Household", "1 pc", 149, "🚗"], ["Matchbox pack", "Household", "10 boxes", 25, "🔥"], ["Scented candles", "Household", "2 pcs", 99, "🕯️"], ["Gas lighter", "Household", "1 pc", 99, "🔥"], ["AA batteries", "Household", "4 pcs", 99, "🔋"], ["LED bulb", "Household", "1 pc", 99, "💡"], ["Extension board", "Household", "1 pc", 399, "🔌"], ["Power plug", "Household", "1 pc", 99, "🔌"], ["Adhesive tape", "Household", "1 pc", 35, "📦"], ["Glue stick", "Household", "1 pc", 49, "🖇️"], ["Clothes hangers", "Household", "5 pcs", 129, "👕"], ["Clothespins", "Household", "12 pcs", 49, "📌"], ["Laundry basket", "Household", "1 pc", 399, "🧺"], ["Incense sticks", "Pooja", "1 pack", 45, "🪔"], ["Dhoop sticks", "Pooja", "1 pack", 49, "🪔"], ["Camphor", "Pooja", "50 g", 69, "🪔"], ["Lamp oil", "Pooja", "500 ml", 99, "🪔"], ["Pooja wicks", "Pooja", "1 pack", 35, "🪔"], ["Pooja flowers", "Pooja", "1 pack", 49, "💐"], ["Flower garland", "Pooja", "1 pc", 69, "💐"], ["Kumkum", "Pooja", "1 pack", 25, "🔴"], ["Turmeric powder", "Pooja", "100 g", 35, "🟡"], ["Sandalwood paste", "Pooja", "1 pack", 49, "🪔"], ["Pooja thali set", "Pooja", "1 set", 249, "🪔"],
+  ["Notebook", "Stationery & pets", "1 pc", 49, "📓"], ["Ball pens", "Stationery & pets", "5 pcs", 49, "🖊️"], ["USB cable", "Stationery & pets", "1 pc", 199, "🔌"], ["Pet food", "Stationery & pets", "500 g", 199, "🐾"], ["Pet treats", "Stationery & pets", "100 g", 99, "🐾"], ["Potato chips - masala", "Snacks", "52 g", 20, "🥔"], ["Cream and onion chips", "Snacks", "52 g", 20, "🥔"], ["Tomato chips", "Snacks", "52 g", 20, "🥔"], ["Cheese chips", "Snacks", "52 g", 20, "🥔"], ["Banana chips", "Snacks", "150 g", 59, "🍌"], ["Sweet potato chips", "Snacks", "100 g", 59, "🍠"], ["Nachos", "Snacks", "150 g", 69, "🌮"], ["Microwave popcorn", "Snacks", "3 packs", 99, "🍿"], ["Corn puffs", "Snacks", "60 g", 20, "🌽"], ["Bhujia", "Snacks", "200 g", 55, "🥨"], ["Sev", "Snacks", "200 g", 49, "🥨"], ["Mixture namkeen", "Snacks", "200 g", 59, "🥨"], ["Roasted peanuts", "Snacks", "200 g", 59, "🥜"], ["Khakhra", "Snacks", "200 g", 79, "🫓"], ["Murukku", "Snacks", "200 g", 69, "🥨"], ["Papad", "Snacks", "200 g", 59, "🫓"], ["Roasted makhana", "Snacks", "100 g", 99, "🍿"], ["Tea biscuits", "Snacks", "250 g", 35, "🍪"], ["Digestive biscuits", "Snacks", "250 g", 59, "🍪"], ["Cream biscuits", "Snacks", "150 g", 30, "🍪"], ["Butter cookies", "Snacks", "200 g", 89, "🍪"], ["Rusk toast", "Snacks", "200 g", 49, "🍞"], ["Chocolate cake", "Snacks", "1 pc", 99, "🍰"], ["Chocolate bar", "Snacks", "1 pc", 40, "🍫"], ["Assorted candies", "Snacks", "100 g", 49, "🍬"], ["Gulab jamun tin", "Snacks", "500 g", 149, "🍮"], ["Instant noodles", "Snacks", "4 packs", 60, "🍜"], ["Pasta", "Snacks", "500 g", 79, "🍝"], ["Instant soup", "Snacks", "1 pack", 35, "🥣"], ["Poha", "Snacks", "500 g", 59, "🍚"], ["Ready-to-eat meal", "Snacks", "1 pack", 129, "🍱"], ["Frozen samosa", "Snacks", "400 g", 129, "🥟"], ["Frozen fries", "Snacks", "400 g", 129, "🍟"], ["Frozen momos", "Snacks", "400 g", 149, "🥟"], ["Almonds", "Snacks", "200 g", 199, "🥜"], ["Cashews", "Snacks", "200 g", 229, "🥜"], ["Walnuts", "Snacks", "200 g", 249, "🥜"], ["Raisins", "Snacks", "200 g", 99, "🍇"], ["Chia seeds", "Snacks", "200 g", 129, "🌱"], ["Trail mix", "Snacks", "200 g", 179, "🥜"], ["Protein bar", "Snacks", "1 pc", 69, "🍫"], ["Granola bar", "Snacks", "1 pc", 49, "🍫"], ["Roasted chana", "Snacks", "200 g", 49, "🥜"], ["Puffed rice", "Snacks", "200 g", 35, "🍚"], ["Soft drink", "Drinks", "750 ml", 45, "🥤"], ["Coconut water", "Drinks", "1 pc", 45, "🥥"], ["Energy drink", "Drinks", "250 ml", 99, "🥤"], ["Iced tea", "Drinks", "500 ml", 49, "🧋"], ["Cold coffee", "Drinks", "250 ml", 45, "🥤"], ["Lassi", "Drinks", "200 ml", 30, "🥛"], ["Buttermilk", "Drinks", "200 ml", 20, "🥛"], ["Packaged water", "Drinks", "1 L", 20, "💧"], ["Chocolate spread", "Snacks", "350 g", 199, "🍫"], ["Fruit jam", "Snacks", "250 g", 99, "🍓"], ["Honey", "Snacks", "250 g", 149, "🍯"], ["Mayonnaise", "Snacks", "250 g", 99, "🥫"], ["Tomato ketchup", "Snacks", "500 g", 99, "🍅"], ["Salsa dip", "Snacks", "250 g", 99, "🥫"], ["Ice cream tub", "Snacks", "500 ml", 199, "🍨"], ["Ice cream cone", "Snacks", "1 pc", 49, "🍦"], ["Kulfi", "Snacks", "1 pc", 35, "🍦"], ["Dessert cup", "Snacks", "1 pc", 79, "🍮"],
+];
+for (const [name, category, unit, price, emoji] of addedProducts) {
+  const color = category === "Fruits" ? "#fff3e6" : category === "Vegetables" ? "#edf5e8" : category === "Snacks" ? "#fff1e4" : "#f0f1f2";
+  productSeeds.push({ name, category, unit, price, mrp: Math.ceil(price * 1.2), emoji, color, badge: "Demo price", rating: 4.6, stock: 30 });
+}
+
+const globalForDb = globalThis as typeof globalThis & { dashBasketDb?: DatabaseSync };
+
+function initializeDatabase() {
+  const configuredPath = process.env.DATABASE_PATH || "./data/dashbasket.sqlite";
+  const databasePath = configuredPath === ":memory:" ? configuredPath : isAbsolute(configuredPath) ? configuredPath : resolve(/*turbopackIgnore: true*/ process.cwd(), configuredPath);
+  if (databasePath !== ":memory:") mkdirSync(dirname(databasePath), { recursive: true });
+
+  const db = new DatabaseSync(databasePath);
+  db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS products (
+      id INTEGER PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, unit TEXT NOT NULL,
+      price INTEGER NOT NULL, mrp INTEGER NOT NULL, emoji TEXT NOT NULL, color TEXT NOT NULL,
+      badge TEXT NOT NULL, rating REAL NOT NULL, stock INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE IF NOT EXISTS orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, order_code TEXT NOT NULL UNIQUE, customer_name TEXT NOT NULL,
+      phone TEXT NOT NULL, address TEXT NOT NULL, subtotal INTEGER NOT NULL, delivery_fee INTEGER NOT NULL,
+      total INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'received', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE IF NOT EXISTS order_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      product_id INTEGER NOT NULL REFERENCES products(id), product_name TEXT NOT NULL, unit TEXT NOT NULL,
+      unit_price INTEGER NOT NULL, quantity INTEGER NOT NULL, line_total INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_products_category ON products(category, active);
+    CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders(phone, created_at);
+  `);
+
+  const existing = db.prepare("SELECT id FROM products WHERE name = ? LIMIT 1");
+  const insert = db.prepare(`INSERT INTO products (name, category, unit, price, mrp, emoji, color, badge, rating, stock)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    for (const item of productSeeds) {
+      if (!existing.get(item.name)) insert.run(item.name, item.category, item.unit, item.price, item.mrp, item.emoji, item.color, item.badge, item.rating, item.stock);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  return db;
+}
+
+export function getDatabase() {
+  globalForDb.dashBasketDb ??= initializeDatabase();
+  return globalForDb.dashBasketDb;
+}
+
+export function getProducts(filters: { category?: string; query?: string } = {}): Product[] {
+  const conditions = ["active = 1"];
+  const params: string[] = [];
+  if (filters.category && filters.category !== "All") { conditions.push("category = ?"); params.push(filters.category); }
+  if (filters.query) { conditions.push("(name LIKE ? OR category LIKE ?)"); params.push(`%${filters.query}%`, `%${filters.query}%`); }
+  return getDatabase().prepare(`SELECT id, name, category, unit, price, mrp, emoji, color, badge, rating, stock FROM products WHERE ${conditions.join(" AND ")} ORDER BY id`).all(...params) as Product[];
+}
+
+export function getProductById(id: number) {
+  return getDatabase().prepare("SELECT id, name, category, unit, price, mrp, emoji, color, badge, rating, stock FROM products WHERE id = ? AND active = 1").get(id) as Product | undefined;
+}

@@ -1,0 +1,22 @@
+# DashBasket
+
+DashBasket is a grocery and everyday essentials storefront built with Next.js, TypeScript, and SQLite. It includes a product API, persistent basket, delivery details, and order history records.
+
+Product cards use locally bundled Unsplash photographs. Photo sources and credits are listed in [`public/images/CREDITS.md`](public/images/CREDITS.md).
+
+## Run locally
+
+Requirements: Node.js 22.5 or newer (Node 24 recommended) and npm.
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. The SQLite database is created and seeded automatically at `data/dashbasket.sqlite`. Set `DATABASE_PATH` to move it elsewhere.
+
+## API
+
+- `GET /api/products` — all products; accepts optional `?category=Vegetables&q=tomato`.
+- `POST /api/orders` — create and persist an order. Body: `{ customer: { name, phone, address }, items: [{ productId, quantity }] }`.
+Order records and line items are stored in SQLite, with inventory decremented in the same database transaction. The checkout does not process payment, dispatch a courier, or send messages. Connect those services and use managed PostgreSQL for a deployed multi-instance store; local SQLite is intended for development.
