@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
-import { getDatabase, getProductById } from "@/lib/db";
+import { createOrder } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,39 +46,15 @@ export async function POST(request: Request) {
   }
 
   try {
-    const lines = [...quantities.entries()].map(([id, quantity]) => {
-      const product = getProductById(id);
-      if (!product) throw new Error("PRODUCT_NOT_FOUND");
-      if (product.stock < quantity) throw new Error(`OUT_OF_STOCK:${product.name}`);
-      return { product, quantity, lineTotal: product.price * quantity };
-    });
-    const subtotal = lines.reduce((sum, line) => sum + line.lineTotal, 0);
-    const deliveryFee = subtotal >= 199 ? 0 : 25;
-    const total = subtotal + deliveryFee;
     const orderCode = `DB-${Date.now().toString(36).toUpperCase()}-${randomBytes(2).toString("hex").toUpperCase()}`;
-    const db = getDatabase();
-
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      const orderResult = db.prepare(`INSERT INTO orders (order_code, customer_name, phone, address, subtotal, delivery_fee, total)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`)
-        .run(orderCode, name, phone, address, subtotal, deliveryFee, total);
-      const orderId = Number(orderResult.lastInsertRowid);
-      const insertItem = db.prepare(`INSERT INTO order_items (order_id, product_id, product_name, unit, unit_price, quantity, line_total)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`);
-      const decreaseStock = db.prepare("UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?");
-      for (const line of lines) {
-        insertItem.run(orderId, line.product.id, line.product.name, line.product.unit, line.product.price, line.quantity, line.lineTotal);
-        const result = decreaseStock.run(line.quantity, line.product.id, line.quantity);
-        if (Number(result.changes) !== 1) throw new Error(`OUT_OF_STOCK:${line.product.name}`);
-      }
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-
-    return NextResponse.json({ order: { code: orderCode, subtotal, deliveryFee, total, status: "received" } }, { status: 201 });
+    const totals = await createOrder({
+      orderCode,
+      customerName: name,
+      phone,
+      address,
+      items: [...quantities].map(([productId, quantity]) => ({ productId, quantity })),
+    });
+    return NextResponse.json({ order: { code: orderCode, ...totals, status: "received" } }, { status: 201 });
   } catch (error) {
     if (error instanceof Error && error.message === "PRODUCT_NOT_FOUND") return NextResponse.json({ error: "An item in your basket is no longer available. Refresh and try again." }, { status: 409 });
     if (error instanceof Error && error.message.startsWith("OUT_OF_STOCK:")) return NextResponse.json({ error: `${error.message.slice(13)} has only limited stock. Please update your basket.` }, { status: 409 });
